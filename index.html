@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Cobrança Pro - WhatsApp</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; padding: 20px; color: #1c1e21; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h2 { color: #1a73e8; border-bottom: 3px solid #1a73e8; padding-bottom: 10px; margin-top: 0; }
+        
+        .upload-section { 
+            margin: 20px 0; 
+            padding: 30px; 
+            border: 2px dashed #1a73e8; 
+            border-radius: 8px; 
+            text-align: center; 
+            background: #f8fbff;
+        }
+
+        .action-bar { 
+            display: none; 
+            margin-bottom: 20px; 
+            padding: 15px; 
+            background: #e7f3ff; 
+            border-radius: 8px;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .driver-card { 
+            margin-top: 25px; 
+            border: 1px solid #e0e0e0; 
+            border-radius: 8px; 
+            overflow: hidden; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+        }
+
+        .driver-header { 
+            background: #2c3e50; 
+            color: white; 
+            padding: 12px 20px; 
+            font-weight: bold; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+        }
+
+        .driver-body { padding: 20px; background: #fff; }
+        
+        pre { 
+            background: #f1f3f4; 
+            padding: 15px; 
+            border-radius: 6px; 
+            white-space: pre-wrap; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            line-height: 1.4;
+            border: 1px solid #dcdcdc;
+        }
+
+        .btn { 
+            cursor: pointer; 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 6px; 
+            font-weight: 600;
+            transition: 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-copy-all { background: #1a73e8; color: white; font-size: 16px; width: 100%; justify-content: center; margin-bottom: 10px; }
+        .btn-copy-all:hover { background: #1557b0; }
+        
+        .btn-copy-single { background: #34a853; color: white; margin-top: 10px; }
+        .btn-copy-single:hover { background: #2d8e47; }
+
+        .stats-badge { background: #fff; color: #2c3e50; padding: 2px 10px; border-radius: 20px; font-size: 0.85em; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Sistema de Cobrança - Grupo WhatsApp</h2>
+    
+    <div class="upload-section">
+        <p>Arraste ou selecione o arquivo: <br><strong>Dispatch waybill query - 2026-04-30T112259.696.xlsx</strong></p>
+        <input type="file" id="fileInput" accept=".xlsx, .xls">
+    </div>
+
+    <div id="actionBar" class="action-bar">
+        <span id="summaryText">Aguardando processamento...</span>
+        <button class="btn btn-copy-all" onclick="copiarTudo()">📋 Copiar Todos com Alerta para o Grupo</button>
+    </div>
+
+    <div id="dashboard">
+        <!-- Cards dos motoristas -->
+    </div>
+</div>
+
+<script>
+    let todosOsTextos = "";
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+            processarDados(jsonData);
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    function processarDados(dados) {
+        const dashboard = document.getElementById('dashboard');
+        const actionBar = document.getElementById('actionBar');
+        const summaryText = document.getElementById('summaryText');
+        
+        dashboard.innerHTML = ''; 
+        
+        // Inicializa o texto "Copiar Todos" com o alerta de prioridade no topo
+        todosOsTextos = "🚨 *ATENÇÃO EQUIPE* 🚨\n";
+        todosOsTextos += "Por favor, atenção especial às peças vencendo e que precisam de finalização *HOJE*!\n";
+        todosOsTextos += "Verifiquem suas listas abaixo:\n\n";
+        todosOsTextos += "==============================\n\n";
+        
+        const motoristas = {};
+
+        dados.forEach(row => {
+            const nome = row['Delivery Associate'] || 'SEM MOTORISTA';
+            if (!motoristas[nome]) motoristas[nome] = [];
+            
+            motoristas[nome].push({
+                codigo: row['Waybill No'],
+                bairro: row['Consignee Area'] || 'N/I',
+                endereco: row['Consignee Address'] || 'N/I'
+            });
+        });
+
+        const listaMotoristas = Object.keys(motoristas);
+        if (listaMotoristas.length > 0) {
+            actionBar.style.display = 'block';
+            summaryText.innerHTML = `<strong>${listaMotoristas.length}</strong> motoristas encontrados.`;
+        }
+
+        listaMotoristas.sort().forEach(motorista => {
+            const pacotes = motoristas[motorista];
+            const card = document.createElement('div');
+            card.className = 'driver-card';
+
+            // Montagem do texto com formatação markdown para o WhatsApp (*negrito*)
+            let textoBloco = `🚚 MOTORISTA: *${motorista.toUpperCase()}*\n`;
+            textoBloco += `📦 TOTAL DE PENDÊNCIAS: *${pacotes.length}*\n\n`;
+            
+            pacotes.forEach((p, index) => {
+                textoBloco += `🔹 *ITEM ${index + 1}*\n`;
+                textoBloco += `ID: ${p.codigo}\n`;
+                textoBloco += `BAIRRO: ${p.bairro}\n`;
+                textoBloco += `END: ${p.endereco}\n`;
+                textoBloco += `-----------------------------------\n`;
+            });
+            textoBloco += `\n`;
+
+            todosOsTextos += textoBloco;
+
+            card.innerHTML = `
+                <div class="driver-header">
+                    <span>${motorista}</span>
+                    <span class="stats-badge">${pacotes.length} pacotes</span>
+                </div>
+                <div class="driver-body">
+                    <pre id="text-${limparId(motorista)}">${textoBloco}</pre>
+                    <button class="btn btn-copy-single" onclick="copiarTexto('text-${limparId(motorista)}')">📑 Copiar Apenas este Motorista</button>
+                </div>
+            `;
+            dashboard.appendChild(card);
+        });
+    }
+
+    function limparId(nome) {
+        return nome.replace(/[^a-z0-9]/gi, '_');
+    }
+
+    function copiarTexto(id) {
+        const text = document.getElementById(id).innerText;
+        executarCopia(text, "Lista do motorista copiada!");
+    }
+
+    function copiarTudo() {
+        if (!todosOsTextos) return;
+        executarCopia(todosOsTextos, "Lista completa copiada! Pronta para colar no grupo do WhatsApp.");
+    }
+
+    function executarCopia(texto, mensagem) {
+        navigator.clipboard.writeText(texto).then(() => {
+            alert(mensagem);
+        }).catch(err => {
+            console.error('Erro ao copiar: ', err);
+            const el = document.createElement('textarea');
+            el.value = texto;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            alert(mensagem);
+        });
+    }
+</script>
+
+</body>
+</html>
